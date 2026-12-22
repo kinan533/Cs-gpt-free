@@ -19,13 +19,13 @@ canvas{display:block;width:100%;height:100%}
 button{border:0;border-radius:10px;background:linear-gradient(100deg,#d9aa5d,#f0d18e);color:#1a1b15;font-weight:900;letter-spacing:.12em;padding:16px;width:100%;font-size:14px;cursor:pointer}
 #menu small{display:block;color:#9da99f;line-height:1.5;margin-top:14px}
 #toast{position:fixed;top:58px;left:50%;transform:translateX(-50%);background:#101a15dd;border:1px solid #b99559;border-radius:8px;padding:8px 14px;font-size:12px;display:none;z-index:4}
-#mobile{display:none;position:fixed;inset:auto 0 18px 0;height:150px;pointer-events:none;z-index:3}
-#stick{position:absolute;left:18px;bottom:0;width:122px;height:122px;border-radius:50%;background:#ffffff18;border:1px solid #ffffff55;pointer-events:auto}
+#mobile{display:none;position:fixed;inset:0;height:auto;pointer-events:none;z-index:3;touch-action:none}
+#stick{position:absolute;z-index:2;left:18px;bottom:18px;width:122px;height:122px;border-radius:50%;background:#ffffff18;border:1px solid #ffffff55;pointer-events:auto}
 #nub{position:absolute;left:36px;top:36px;width:50px;height:50px;border-radius:50%;background:#d9bd8780;border:1px solid #f5d69c}
-.mobbtn{position:absolute;right:20px;bottom:8px;width:64px;height:64px;border-radius:50%;background:#18271fd9;border:1px solid #e5b968;color:#fff;pointer-events:auto;letter-spacing:0;padding:0;font-size:11px}
+.mobbtn{position:absolute;z-index:2;right:20px;bottom:26px;width:64px;height:64px;border-radius:50%;background:#18271fd9;border:1px solid #e5b968;color:#fff;pointer-events:auto;letter-spacing:0;padding:0;font-size:11px}
 #reloadBtn{right:94px;bottom:78px;width:52px;height:52px}
 #fireBtn{right:20px;bottom:82px;width:76px;height:76px}
-#lookArea{position:absolute;right:0;top:0;width:55%;height:70%;pointer-events:auto}
+#lookArea{position:absolute;inset:0;width:100%;height:100%;pointer-events:auto;touch-action:none;z-index:1}
 @media(pointer:coarse){#mobile{display:block}#hint{display:none}}
 
 #brand{top:14px;left:14px}
@@ -490,15 +490,35 @@ function reload(){if(reloading||ammo===weapon().mag||reserve<=0)return;reloading
 document.querySelector('#reloadBtn').addEventListener('click',reload);
 document.querySelector('#fireBtn').addEventListener('pointerdown',()=>firing=true);
 document.querySelector('#fireBtn').addEventListener('pointerup',()=>firing=false);
+document.querySelector('#fireBtn').addEventListener('pointercancel',()=>firing=false);
 let stickX=0,stickY=0;const stick=document.querySelector('#stick'),nub=document.querySelector('#nub');let stickId=null;
 stick.addEventListener('pointerdown',e=>{stickId=e.pointerId;stick.setPointerCapture(stickId);});
 stick.addEventListener('pointermove',e=>{if(e.pointerId!==stickId)return;const b=stick.getBoundingClientRect(),cx=b.left+b.width/2,cy=b.top+b.height/2;let dx=(e.clientX-cx)/48,dy=(e.clientY-cy)/48;const l=Math.hypot(dx,dy);if(l>1){dx/=l;dy/=l}stickX=dx;stickY=dy;nub.style.transform=`translate(${dx*30}px,${dy*30}px)`});
 function resetStick(){stickId=null;stickX=stickY=0;nub.style.transform=''}
 stick.addEventListener('pointerup',resetStick);stick.addEventListener('pointercancel',resetStick);
 const lookArea=document.querySelector('#lookArea');let lookTouch=null,lastX=0,lastY=0;
-lookArea.addEventListener('pointerdown',e=>{lookTouch=e.pointerId;lastX=e.clientX;lastY=e.clientY;lookArea.setPointerCapture(lookTouch)});
-lookArea.addEventListener('pointermove',e=>{if(e.pointerId!==lookTouch)return;look(e.clientX-lastX,e.clientY-lastY);lastX=e.clientX;lastY=e.clientY});
-lookArea.addEventListener('pointerup',()=>lookTouch=null);
+// Mobile camera: drag anywhere on the screen except the movement stick and action buttons.
+// Track on document so the camera keeps rotating even if the finger leaves the original area.
+function isMobileLookPointer(e){
+ return e.pointerType==='touch' && !e.target.closest('#stick,.mobbtn,button,input,select,.panelCard') &&
+        document.querySelector('#menu').style.display==='none' &&
+        document.querySelector('#pausePanel').style.display!=='grid' &&
+        document.querySelector('#settingsPanel').style.display!=='grid';
+}
+document.addEventListener('pointerdown',e=>{
+ if(!matchMedia('(pointer:coarse)').matches || !isMobileLookPointer(e))return;
+ lookTouch=e.pointerId;lastX=e.clientX;lastY=e.clientY;
+},{passive:false});
+document.addEventListener('pointermove',e=>{
+ if(e.pointerId!==lookTouch)return;
+ e.preventDefault();
+ const dx=e.clientX-lastX,dy=e.clientY-lastY;
+ look(dx,dy);lastX=e.clientX;lastY=e.clientY;
+},{passive:false});
+function endLook(e){if(e.pointerId===lookTouch)lookTouch=null}
+document.addEventListener('pointerup',endLook);
+document.addEventListener('pointercancel',endLook);
+
 
 
 // ===== Tactical opponent AI: patrol -> investigate -> engage -> flank =====
